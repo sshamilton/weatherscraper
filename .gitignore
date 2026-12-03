@@ -1,0 +1,10 @@
+*.db
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.ruff_cache/
+.mypy_cache/
+
+.env
+opencode.json
