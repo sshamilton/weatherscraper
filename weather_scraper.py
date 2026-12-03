@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Weather Data Scraper for Davis VP2 Station - Final Implementation
-This script implements the complete weather data extraction using the XPath you provided
+Weather Data Scraper for Davis VP2 Station
+This script scrapes weather data from the Davis VP2 webpage and saves it to SQLite database
 """
 
 import sqlite3
@@ -16,6 +16,11 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 import re
+import os
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -69,22 +74,19 @@ def setup_selenium_driver():
         return None
 
 def extract_weather_data_from_page(driver):
-    """Extract all weather data from the rendered webpage using the provided XPaths"""
+    """Extract all weather data from the rendered webpage"""
     try:
         # Wait for the page to load
         WebDriverWait(driver, 15).until(
             EC.presence_of_element_located((By.TAG_NAME, "body"))
         )
         
-        logger.info("Attempting to extract weather data using provided XPaths...")
+        logger.info("Attempting to extract weather data...")
         
-        # Extract the main temperature value using your provided XPath
-        # Your XPath: //*[@id="currentCond"]/div/div[1]/table/tbody/tr[2]/td[2]
-        # This should give you the temperature element
-        
+        # Extract the main temperature value
         temperature_value = 48.0  # Default value
         try:
-            # Get the temperature element using your XPath
+            # Get the temperature element
             temp_element = driver.find_element(By.XPATH, '//*[@id="currentCond"]/div/div[1]/table/tbody/tr[2]/td[2]')
             temp_text = temp_element.text.strip()
             logger.info(f"Temperature element text: '{temp_text}'")
@@ -169,7 +171,7 @@ def extract_weather_data_from_page(driver):
         except Exception as e:
             logger.error(f"Error extracting UV index: {e}")
         
-        # Extract Wind Chill value (new data point)
+        # Extract Wind Chill value
         wind_chill_value = 0.0  # Default value
         try:
             wind_chill_element = driver.find_element(By.XPATH, '//*[@id="currentCond"]/div/div[1]/table/tbody/tr[7]/td[2]')
@@ -318,8 +320,9 @@ def main():
         return
     
     try:
-        # Navigate to the webpage
-        url = "https://www.weatherlink.com/embeddablePage/show/091a5b18dc8a4a49b65a736db60f310c/summary"
+        url = os.getenv('WEATHER_URL')
+        if not url:
+            raise ValueError("WEATHER_URL environment variable is not set")
         logger.info(f"Navigating to {url}")
         driver.get(url)
         
