@@ -17,10 +17,12 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 import re
 import os
+from pathlib import Path
 from dotenv import load_dotenv
+from mqtt_publisher import publish_weather_data
 
-# Load environment variables
-load_dotenv()
+# Load environment variables from project .env regardless of working directory
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -129,6 +131,40 @@ def extract_weather_data_from_page(driver):
         except Exception as e:
             logger.error(f"Error extracting pressure: {e}")
         
+        # Extract Wind speed value
+        wind_speed_value = 0.0  # Default value
+        try:
+            wind_speed_element = driver.find_element(By.XPATH, '//*[@id="currentCond"]/div/div[2]/table/tbody/tr[3]/td[2]')
+            wind_speed_text = wind_speed_element.text.strip()
+            logger.info(f"Wind speed element text: '{wind_speed_text}'")
+            if wind_speed_text.startswith('--') or wind_speed_text == '-':
+                wind_speed_value = 0.0
+            else:
+                wind_speed_match = re.search(r'(\d+\.?\d*)', wind_speed_text)
+                if wind_speed_match:
+                    wind_speed_value = float(wind_speed_match.group(1))
+                else:
+                    logger.warning("Could not extract wind speed value, using default 0.0")
+        except Exception as e:
+            logger.error(f"Error extracting wind speed: {e}")
+
+        # Extract Rainfall value
+        rainfall_value = 0.0  # Default value
+        try:
+            rainfall_element = driver.find_element(By.XPATH, '//*[@id="currentCond"]/div/div[3]/table/tbody/tr[2]/td[2]')
+            rainfall_text = rainfall_element.text.strip()
+            logger.info(f"Rainfall element text: '{rainfall_text}'")
+            if rainfall_text.startswith('--') or rainfall_text == '-':
+                rainfall_value = 0.0
+            else:
+                rainfall_match = re.search(r'(\d+\.?\d*)', rainfall_text)
+                if rainfall_match:
+                    rainfall_value = float(rainfall_match.group(1))
+                else:
+                    logger.warning("Could not extract rainfall value, using default 0.0")
+        except Exception as e:
+            logger.error(f"Error extracting rainfall: {e}")
+
         # Extract Wind direction value
         wind_direction_value = 149.0  # Default value
         try:
@@ -240,9 +276,9 @@ def extract_weather_data_from_page(driver):
             'temperature': temperature_value,
             'humidity': humidity_value,
             'pressure': pressure_value,
-            'wind_speed': 0.0,  # Not available in your XPaths
+            'wind_speed': wind_speed_value,
             'wind_direction': wind_direction_value,
-            'rainfall': 0.0,  # Not available in your XPaths
+            'rainfall': rainfall_value,
             'uv_index': uv_index_value,
             'solar_radiation': solar_radiation_value,
             'soil_temp_1': soil_temp_1,
@@ -303,7 +339,7 @@ def save_to_database(data):
     conn.commit()
     conn.close()
     logger.info("Weather data saved to database")
-    logger.info(f"Data saved: Temperature={data['temperature']}°F, Humidity={data['humidity']}%, Pressure={data['pressure']} inHg, Wind Direction={data['wind_direction']}°, Solar Radiation={data['solar_radiation']} W/m², UV Index={data['uv_index']}, Soil Temps={data['soil_temp_1']}°F, {data['soil_temp_2']}°F, {data['soil_temp_3']}°F, {data['soil_temp_4']}°F, Wind Chill={data['wind_chill']}°F")
+    logger.info(f"Data saved: Temperature={data['temperature']}°F, Humidity={data['humidity']}%, Pressure={data['pressure']} inHg, Wind Speed={data['wind_speed']} mph, Wind Direction={data['wind_direction']}°, Rainfall={data['rainfall']} in/h, Solar Radiation={data['solar_radiation']} W/m², UV Index={data['uv_index']}, Soil Temps={data['soil_temp_1']}°F, {data['soil_temp_2']}°F, {data['soil_temp_3']}°F, {data['soil_temp_4']}°F, Wind Chill={data['wind_chill']}°F")
 
 def main():
     """Main function to run the weather scraper"""
@@ -334,6 +370,12 @@ def main():
         
         # Save to database
         save_to_database(data)
+        
+        # Publish to Home Assistant via MQTT
+        try:
+            publish_weather_data(data)
+        except Exception as mqtt_err:
+            logger.error(f"Failed to publish weather data to MQTT: {mqtt_err}")
         
         logger.info("Production weather data scraper completed successfully")
         
